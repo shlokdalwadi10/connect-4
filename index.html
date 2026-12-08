@@ -1,0 +1,89 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Connect 4 | Play vs Computer</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <div class="game-container">
+
+        <!-- GAME TITLE -->
+        <header class="header">
+            <h1>CONNECT <span>4</span></h1>
+            <p>PLAYER VS COMPUTER</p>
+        </header>
+
+        <!-- SCOREBOARD -->
+        <section class="scoreboard">
+
+            <div class="player-card">
+                <div class="coin red"></div>
+
+                <div class="player-info">
+                    <h3>YOU</h3>
+                    <span id="playerScore">0</span>
+                </div>
+            </div>
+
+            <div class="vs">VS</div>
+
+            <div class="player-card">
+                <div class="coin yellow"></div>
+
+                <div class="player-info">
+                    <h3>COMPUTER</h3>
+                    <span id="computerScore">0</span>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- TURN INDICATOR -->
+        <div class="turn-indicator" id="turnIndicator">
+            <span id="turnText">YOUR TURN — DROP A RED COIN</span>
+        </div>
+
+        <!-- CONNECT 4 BOARD -->
+        <main class="board-container">
+
+            <div class="board" id="gameBoard">
+                <!-- Board generated using JavaScript -->
+            </div>
+
+        </main>
+
+        <!-- GAME MESSAGE -->
+        <div class="game-message" id="gameMessage">
+            First to connect four wins!
+        </div>
+
+        <!-- BUTTONS -->
+        <div class="controls">
+
+            <button id="newGameBtn">
+                NEW GAME
+            </button>
+
+            <button id="resetScoreBtn">
+                RESET SCORE
+            </button>
+
+        </div>
+
+        <footer>
+            CONNECT FOUR • THINK • PLAY • WIN
+        </footer>
+
+    </div>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
