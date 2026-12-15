@@ -1,410 +1,374 @@
+(() => {
+  "use strict";
 
-const ROWS = 6;
-const COLS = 7;
+  const ROWS = 6;
+  const COLS = 7;
+  const HUMAN = 1;
+  const COMPUTER = 2;
+  const DIRECTIONS = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  const MOVE_ORDER = [3, 2, 4, 1, 5, 0, 6];
 
-const HUMAN = 1;
-const COMPUTER = 2;
+  const boardElement = document.getElementById("gameBoard");
+  const turnText = document.getElementById("turnText");
+  const turnIndicator = document.getElementById("turnIndicator");
+  const gameMessage = document.getElementById("gameMessage");
+  const playerScoreElement = document.getElementById("playerScore");
+  const computerScoreElement = document.getElementById("computerScore");
+  const newGameButton = document.getElementById("newGameBtn");
+  const resetScoreButton = document.getElementById("resetScoreBtn");
 
-const boardElement = document.getElementById("gameBoard");
-const turnText = document.getElementById("turnText");
-const gameMessage = document.getElementById("gameMessage");
+  let board = [];
+  let gameOver = false;
+  let computerThinking = false;
+  let playerScore = 0;
+  let computerScore = 0;
+  let computerTimer = null;
 
-const playerScoreElement = document.getElementById("playerScore");
-const computerScoreElement = document.getElementById("computerScore");
+  function createEmptyBoard() {
+    return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+  }
 
-const newGameBtn = document.getElementById("newGameBtn");
-const resetScoreBtn = document.getElementById("resetScoreBtn");
+  function startGame() {
+    if (computerTimer !== null) {
+      clearTimeout(computerTimer);
+      computerTimer = null;
+    }
 
-let board = [];
-let gameOver = false;
-let computerThinking = false;
-
-let playerScore = 0;
-let computerScore = 0;
-
-const directions = [
-    [0, 1],
-    [1, 0],
-    [1, 1],
-    [1, -1]
-];
-
-const moveOrder = [3, 2, 4, 1, 5, 0, 6];
-
-// START GAME
-function startGame() {
-    board = Array.from(
-        { length: ROWS },
-        () => Array(COLS).fill(0)
-    );
-
+    board = createEmptyBoard();
     gameOver = false;
     computerThinking = false;
-
-    gameMessage.textContent = "First to connect four wins!";
-
-    turnText.textContent = "YOUR TURN — DROP A RED COIN";
-
+    turnText.textContent = "Your turn — choose a column";
+    gameMessage.textContent = "Connect four coins in a row to win.";
+    turnIndicator.classList.remove("computer-turn");
     renderBoard();
-}
+  }
 
-// DRAW BOARD
-function renderBoard() {
-    boardElement.innerHTML = "";
+  function renderBoard() {
+    boardElement.replaceChildren();
 
     for (let row = 0; row < ROWS; row++) {
-        for (let col = 0; col < COLS; col++) {
+      for (let col = 0; col < COLS; col++) {
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "cell";
+        cell.dataset.row = String(row);
+        cell.dataset.col = String(col);
+        cell.setAttribute("aria-label", `Column ${col + 1}, row ${row + 1}`);
 
-            const cell = document.createElement("button");
+        if (board[row][col] === HUMAN) cell.classList.add("red-piece");
+        if (board[row][col] === COMPUTER) cell.classList.add("yellow-piece");
 
-            cell.type = "button";
-            cell.className = "cell";
-            cell.setAttribute("aria-label", `Column ${col + 1}`);
-
-            if (board[row][col] === HUMAN) {
-                cell.classList.add("red-piece");
-            }
-
-            if (board[row][col] === COMPUTER) {
-                cell.classList.add("yellow-piece");
-            }
-
-            cell.addEventListener("click", () => {
-                playMove(col);
-            });
-
-            boardElement.appendChild(cell);
-        }
+        cell.disabled = gameOver || computerThinking || board[0][col] !== 0;
+        cell.addEventListener("click", () => playMove(col));
+        boardElement.appendChild(cell);
+      }
     }
-}
 
-// FIND EMPTY POSITION
-function getOpenRow(col) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "win-line");
+    svg.setAttribute("id", "winLine");
+    svg.setAttribute("aria-hidden", "true");
+    boardElement.appendChild(svg);
+  }
+
+  function getOpenRow(col) {
     for (let row = ROWS - 1; row >= 0; row--) {
-        if (board[row][col] === 0) {
-            return row;
-        }
+      if (board[row][col] === 0) return row;
     }
-
     return -1;
-}
+  }
 
-// PLAYER MOVE
-function playMove(col) {
-    if (gameOver || computerThinking) return;
-
-    const row = getOpenRow(col);
-
-    if (row === -1) return;
-
-    board[row][col] = HUMAN;
-
-    renderBoard();
-
-    if (checkWinner(HUMAN)) {
-        endGame(HUMAN);
-        return;
-    }
-
-    if (isDraw()) {
-        endGame(0);
-        return;
-    }
-
-    computerThinking = true;
-
-    turnText.textContent = "COMPUTER'S TURN — THINKING...";
-
-    setTimeout(computerMove, 250);
-}
-
-// COMPUTER MOVE
-function computerMove() {
-    if (gameOver) return;
-
-    const col = findBestMove();
-
-    if (col === null) {
-        endGame(0);
-        return;
-    }
-
-    const row = getOpenRow(col);
-
-    if (row === -1) return;
-
-    board[row][col] = COMPUTER;
-
-    renderBoard();
-
-    computerThinking = false;
-
-    if (checkWinner(COMPUTER)) {
-        endGame(COMPUTER);
-        return;
-    }
-
-    if (isDraw()) {
-        endGame(0);
-        return;
-    }
-
-    turnText.textContent = "YOUR TURN — DROP A RED COIN";
-}
-
-// CHECK WINNER
-function checkWinner(player) {
+  function getWinningCells(player) {
     for (let row = 0; row < ROWS; row++) {
-        for (let col = 0; col < COLS; col++) {
+      for (let col = 0; col < COLS; col++) {
+        if (board[row][col] !== player) continue;
 
-            if (board[row][col] !== player) continue;
+        for (const [dr, dc] of DIRECTIONS) {
+          const cells = [[row, col]];
 
-            for (const [dr, dc] of directions) {
-                let count = 1;
+          for (let step = 1; step < 4; step++) {
+            const nextRow = row + dr * step;
+            const nextCol = col + dc * step;
 
-                for (let i = 1; i < 4; i++) {
-                    const r = row + dr * i;
-                    const c = col + dc * i;
+            if (
+              nextRow < 0 || nextRow >= ROWS ||
+              nextCol < 0 || nextCol >= COLS ||
+              board[nextRow][nextCol] !== player
+            ) break;
 
-                    if (
-                        r >= 0 && r < ROWS &&
-                        c >= 0 && c < COLS &&
-                        board[r][c] === player
-                    ) {
-                        count++;
-                    } else {
-                        break;
-                    }
-                }
+            cells.push([nextRow, nextCol]);
+          }
 
-                if (count === 4) return true;
-            }
+          if (cells.length === 4) return cells;
         }
+      }
     }
+    return null;
+  }
 
-    return false;
-}
+  function drawWinningLine(cells, player) {
+    if (!cells) return;
 
-// CHECK DRAW
-function isDraw() {
-    return board[0].every(cell => cell !== 0);
-}
+    const svg = document.getElementById("winLine");
+    if (!svg) return;
 
-// END GAME
-function endGame(winner) {
+    const boardRect = boardElement.getBoundingClientRect();
+    const firstCell = boardElement.querySelector(
+      `[data-row="${cells[0][0]}"][data-col="${cells[0][1]}"]`
+    );
+    const lastCell = boardElement.querySelector(
+      `[data-row="${cells[3][0]}"][data-col="${cells[3][1]}"]`
+    );
+
+    if (!firstCell || !lastCell) return;
+
+    const firstRect = firstCell.getBoundingClientRect();
+    const lastRect = lastCell.getBoundingClientRect();
+
+    const x1 = firstRect.left + firstRect.width / 2 - boardRect.left;
+    const y1 = firstRect.top + firstRect.height / 2 - boardRect.top;
+    const x2 = lastRect.left + lastRect.width / 2 - boardRect.left;
+    const y2 = lastRect.top + lastRect.height / 2 - boardRect.top;
+
+    svg.setAttribute("viewBox", `0 0 ${boardRect.width} ${boardRect.height}`);
+    svg.classList.add(player === HUMAN ? "red-line" : "yellow-line");
+
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", String(x1));
+    line.setAttribute("y1", String(y1));
+    line.setAttribute("x2", String(x2));
+    line.setAttribute("y2", String(y2));
+    svg.appendChild(line);
+  }
+
+  function isDraw() {
+    return board[0].every(value => value !== 0);
+  }
+
+  function finishGame(winner) {
     gameOver = true;
     computerThinking = false;
 
     if (winner === HUMAN) {
-        playerScore++;
-        playerScoreElement.textContent = playerScore;
-
-        turnText.textContent = "YOU WIN!";
-        gameMessage.textContent = "Congratulations! You connected four!";
+      playerScore++;
+      playerScoreElement.textContent = String(playerScore);
+      turnText.textContent = "You win!";
+      gameMessage.textContent = "Great game — you connected four!";
+      renderBoard();
+      drawWinningLine(getWinningCells(HUMAN), HUMAN);
+    } else if (winner === COMPUTER) {
+      computerScore++;
+      computerScoreElement.textContent = String(computerScore);
+      turnText.textContent = "Computer wins!";
+      gameMessage.textContent = "The computer connected four this round.";
+      renderBoard();
+      drawWinningLine(getWinningCells(COMPUTER), COMPUTER);
+    } else {
+      turnText.textContent = "It's a draw!";
+      gameMessage.textContent = "The board is full. Start a new game to play again.";
+      renderBoard();
     }
+  }
 
-    else if (winner === COMPUTER) {
-        computerScore++;
-        computerScoreElement.textContent = computerScore;
+  function playMove(col) {
+    if (gameOver || computerThinking || board[0][col] !== 0) return;
 
-        turnText.textContent = "COMPUTER WINS!";
-        gameMessage.textContent = "The computer got four in a row!";
-    }
-
-    else {
-        turnText.textContent = "IT'S A DRAW!";
-        gameMessage.textContent = "Well played! Nobody won this round.";
-    }
-}
-
-// AVAILABLE COLUMNS
-function getValidMoves() {
-    return moveOrder.filter(col => board[0][col] === 0);
-}
-
-// TEMPORARY MOVE
-function simulateMove(col, player) {
     const row = getOpenRow(col);
+    if (row === -1) return;
 
-    if (row === -1) return -1;
+    board[row][col] = HUMAN;
+    renderBoard();
 
-    board[row][col] = player;
+    if (getWinningCells(HUMAN)) {
+      finishGame(HUMAN);
+      return;
+    }
 
+    if (isDraw()) {
+      finishGame(0);
+      return;
+    }
+
+    computerThinking = true;
+    turnText.textContent = "Computer's turn…";
+    turnIndicator.classList.add("computer-turn");
+    renderBoard();
+
+    computerTimer = window.setTimeout(() => {
+      computerTimer = null;
+      makeComputerMove();
+    }, 350);
+  }
+
+  function makeComputerMove() {
+    if (gameOver) return;
+
+    const col = findBestMove();
+    if (col === null) {
+      finishGame(0);
+      return;
+    }
+
+    const row = getOpenRow(col);
+    if (row === -1) {
+      computerThinking = false;
+      return;
+    }
+
+    board[row][col] = COMPUTER;
+    computerThinking = false;
+    turnIndicator.classList.remove("computer-turn");
+    renderBoard();
+
+    if (getWinningCells(COMPUTER)) {
+      finishGame(COMPUTER);
+      return;
+    }
+
+    if (isDraw()) {
+      finishGame(0);
+      return;
+    }
+
+    turnText.textContent = "Your turn — choose a column";
+  }
+
+  function validMoves() {
+    return MOVE_ORDER.filter(col => board[0][col] === 0);
+  }
+
+  function simulateMove(col, player) {
+    const row = getOpenRow(col);
+    if (row !== -1) board[row][col] = player;
     return row;
-}
+  }
 
-// UNDO TEMPORARY MOVE
-function undoMove(row, col) {
-    board[row][col] = 0;
-}
+  function undoMove(row, col) {
+    if (row !== -1) board[row][col] = 0;
+  }
 
-// CHECK IF A MOVE WINS
-function isWinningMove(col, player) {
+  function isWinningMove(col, player) {
     const row = simulateMove(col, player);
-
     if (row === -1) return false;
-
-    const won = checkWinner(player);
-
+    const wins = Boolean(getWinningCells(player));
     undoMove(row, col);
+    return wins;
+  }
 
-    return won;
-}
+  function findBestMove() {
+    const moves = validMoves();
+    if (moves.length === 0) return null;
 
-// FIND THE COMPUTER'S BEST MOVE
-function findBestMove() {
-    const validMoves = getValidMoves();
-
-    if (validMoves.length === 0) return null;
-
-    // Win immediately if possible
-    for (const col of validMoves) {
-        if (isWinningMove(col, COMPUTER)) {
-            return col;
-        }
+    for (const col of moves) {
+      if (isWinningMove(col, COMPUTER)) return col;
     }
 
-    // Block the player's immediate win
-    for (const col of validMoves) {
-        if (isWinningMove(col, HUMAN)) {
-            return col;
-        }
+    for (const col of moves) {
+      if (isWinningMove(col, HUMAN)) return col;
     }
 
-    // Strategic search
     let bestScore = -Infinity;
-    let bestMove = validMoves[0];
+    let bestCol = moves[0];
 
-    for (const col of validMoves) {
-        const row = simulateMove(col, COMPUTER);
+    for (const col of moves) {
+      const row = simulateMove(col, COMPUTER);
+      const score = minimax(3, false, -Infinity, Infinity);
+      undoMove(row, col);
 
-        const score = minimax(3, false, -Infinity, Infinity);
-
-        undoMove(row, col);
-
-        if (score > bestScore) {
-            bestScore = score;
-            bestMove = col;
-        }
+      if (score > bestScore) {
+        bestScore = score;
+        bestCol = col;
+      }
     }
 
-    return bestMove;
-}
+    return bestCol;
+  }
 
-// COMPUTER STRATEGY
-function minimax(depth, maximizing, alpha, beta) {
-    if (checkWinner(COMPUTER)) return 100000 + depth;
-    if (checkWinner(HUMAN)) return -100000 - depth;
+  function minimax(depth, maximizing, alpha, beta) {
+    if (getWinningCells(COMPUTER)) return 100000 + depth;
+    if (getWinningCells(HUMAN)) return -100000 - depth;
     if (depth === 0 || isDraw()) return evaluateBoard();
 
-    const validMoves = getValidMoves();
+    const moves = validMoves();
 
     if (maximizing) {
-        let bestScore = -Infinity;
-
-        for (const col of validMoves) {
-            const row = simulateMove(col, COMPUTER);
-
-            const score = minimax(depth - 1, false, alpha, beta);
-
-            undoMove(row, col);
-
-            bestScore = Math.max(bestScore, score);
-            alpha = Math.max(alpha, bestScore);
-
-            if (alpha >= beta) break;
-        }
-
-        return bestScore;
+      let best = -Infinity;
+      for (const col of moves) {
+        const row = simulateMove(col, COMPUTER);
+        const score = minimax(depth - 1, false, alpha, beta);
+        undoMove(row, col);
+        best = Math.max(best, score);
+        alpha = Math.max(alpha, best);
+        if (alpha >= beta) break;
+      }
+      return best;
     }
 
-    else {
-        let bestScore = Infinity;
-
-        for (const col of validMoves) {
-            const row = simulateMove(col, HUMAN);
-
-            const score = minimax(depth - 1, true, alpha, beta);
-
-            undoMove(row, col);
-
-            bestScore = Math.min(bestScore, score);
-            beta = Math.min(beta, bestScore);
-
-            if (alpha >= beta) break;
-        }
-
-        return bestScore;
+    let best = Infinity;
+    for (const col of moves) {
+      const row = simulateMove(col, HUMAN);
+      const score = minimax(depth - 1, true, alpha, beta);
+      undoMove(row, col);
+      best = Math.min(best, score);
+      beta = Math.min(beta, best);
+      if (alpha >= beta) break;
     }
-}
+    return best;
+  }
 
-// EVALUATE BOARD POSITIONS
-function evaluateBoard() {
+  function evaluateBoard() {
     let score = 0;
 
-    // Prefer the center column
     for (let row = 0; row < ROWS; row++) {
-        if (board[row][3] === COMPUTER) score += 5;
-        if (board[row][3] === HUMAN) score -= 5;
+      if (board[row][3] === COMPUTER) score += 5;
+      if (board[row][3] === HUMAN) score -= 5;
     }
 
-    // Evaluate groups of four
     for (let row = 0; row < ROWS; row++) {
-        for (let col = 0; col < COLS; col++) {
-            for (const [dr, dc] of directions) {
+      for (let col = 0; col < COLS; col++) {
+        for (const [dr, dc] of DIRECTIONS) {
+          const window = [];
 
-                const cells = [];
+          for (let i = 0; i < 4; i++) {
+            const r = row + dr * i;
+            const c = col + dc * i;
 
-                for (let i = 0; i < 4; i++) {
-                    const r = row + dr * i;
-                    const c = col + dc * i;
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS) break;
+            window.push(board[r][c]);
+          }
 
-                    if (
-                        r < 0 || r >= ROWS ||
-                        c < 0 || c >= COLS
-                    ) {
-                        break;
-                    }
+          if (window.length !== 4) continue;
 
-                    cells.push(board[r][c]);
-                }
+          const bot = window.filter(value => value === COMPUTER).length;
+          const human = window.filter(value => value === HUMAN).length;
+          const empty = window.filter(value => value === 0).length;
 
-                if (cells.length !== 4) continue;
+          if (human === 0) {
+            if (bot === 3 && empty === 1) score += 100;
+            else if (bot === 2 && empty === 2) score += 10;
+            else if (bot === 1 && empty === 3) score += 2;
+          }
 
-                const botCount = cells.filter(x => x === COMPUTER).length;
-                const humanCount = cells.filter(x => x === HUMAN).length;
-                const emptyCount = cells.filter(x => x === 0).length;
-
-                if (humanCount === 0) {
-                    if (botCount === 3 && emptyCount === 1) score += 100;
-                    if (botCount === 2 && emptyCount === 2) score += 10;
-                    if (botCount === 1 && emptyCount === 3) score += 2;
-                }
-
-                if (botCount === 0) {
-                    if (humanCount === 3 && emptyCount === 1) score -= 100;
-                    if (humanCount === 2 && emptyCount === 2) score -= 10;
-                }
-            }
+          if (bot === 0) {
+            if (human === 3 && empty === 1) score -= 100;
+            else if (human === 2 && empty === 2) score -= 10;
+          }
         }
+      }
     }
 
     return score;
-}
+  }
 
-// NEW GAME
-newGameBtn.addEventListener("click", startGame);
+  newGameButton.addEventListener("click", startGame);
 
-// RESET SCORE
-resetScoreBtn.addEventListener("click", () => {
+  resetScoreButton.addEventListener("click", () => {
     playerScore = 0;
     computerScore = 0;
-
     playerScoreElement.textContent = "0";
     computerScoreElement.textContent = "0";
-
     startGame();
-});
+  });
 
-// INITIALIZE
-startGame();
+  startGame();
+})();
